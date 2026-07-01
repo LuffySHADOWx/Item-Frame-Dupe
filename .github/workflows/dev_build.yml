@@ -1,5 +1,7 @@
 name: Publish Development Build
-on: push
+on:
+  push:
+    branches: [main, master]
 
 jobs:
   build:
@@ -17,7 +19,7 @@ jobs:
       - name: Build with Gradle
         run: ./gradlew build
       - name: Release
-        uses: marvinpinto/action-automatic-releases@latest
+        uses: marvinpinto/action-automatic-releases@d68defdd11f9dcc7f52f35c1b7c236ee7513bcc1 # latest
         with:
           repo_token: '${{ secrets.GITHUB_TOKEN }}'
           automatic_release_tag: latest
