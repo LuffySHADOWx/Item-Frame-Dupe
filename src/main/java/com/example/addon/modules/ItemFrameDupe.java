@@ -1,6 +1,9 @@
 package com.example.addon.modules;
 
 import com.example.addon.ItemFrameDupeAddon;
+import com.example.addon.utils.EntityUtils;
+import com.example.addon.utils.SpatialUtils;
+import com.example.addon.utils.ThreadUtils;
 import meteordevelopment.meteorclient.events.world.TickEvent;
 import meteordevelopment.meteorclient.settings.BoolSetting;
 import meteordevelopment.meteorclient.settings.IntSetting;
@@ -8,19 +11,16 @@ import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.settings.SettingGroup;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.utils.Utils;
-import meteordevelopment.meteorclient.utils.player.InvUtils;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.client.network.ClientPlayerInteractionManager;
 import net.minecraft.entity.decoration.ItemFrameEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.MathHelper;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
+import java.util.Optional;
 
 public class ItemFrameDupe extends Module {
     private final SettingGroup sgGeneral = settings.getDefaultGroup();
@@ -75,21 +75,23 @@ public class ItemFrameDupe extends Module {
         .build()
     );
 
+    private static final double SEARCH_RANGE = 3.0;
+    private static final long INTERACT_DELAY_MS = 600;
+
     public ItemFrameDupe() {
         super(ItemFrameDupeAddon.CATEGORY, "Auto Dupe", "Automatically places item frames on pistons (or not) and performs the item frame dupe");
     }
 
     private int timer;
     private final ArrayList<BlockPos> positions = new ArrayList<>();
-    private static final ArrayList<BlockPos> blocks = new ArrayList<>();
     private Thread placeThread = null;
-    private int breakDelaytimer;
+    private int breakDelayTimer;
     private ItemStack previousMainHandItem;
 
     @Override
     public void onActivate() {
         timer = delay.get();
-        breakDelaytimer = 0;
+        breakDelayTimer = 0;
         previousMainHandItem = mc.player.getMainHandStack().copy();
     }
 
@@ -97,14 +99,14 @@ public class ItemFrameDupe extends Module {
     public void onDeactivate() {
         super.onDeactivate();
         placeThread = null;
-        breakDelaytimer = 0;
+        breakDelayTimer = 0;
     }
 
     @EventHandler
     private void onTick(TickEvent.Pre event) {
         if (!Utils.canUpdate()) return;
 
-        ClientPlayerInteractionManager c = mc.interactionManager;
+        ClientPlayerInteractionManager interactionManager = mc.interactionManager;
         assert mc.world != null;
         assert mc.player != null;
 
@@ -116,42 +118,32 @@ public class ItemFrameDupe extends Module {
         }
 
         placeThread = new Thread(() -> {
-            ItemFrameEntity itemFrame;
-            Box box;
-            box = new Box(mc.player.getEyePos().add(-3, -3, -3), mc.player.getEyePos().add(3, 3, 3));
-            if (!mc.player.getWorld().getEntitiesByClass(ItemFrameEntity.class, box, itemFrameEntity -> true).isEmpty()) {
-                itemFrame = mc.player.getWorld().getEntitiesByClass(ItemFrameEntity.class, box, itemFrameEntity -> true).get(0);
+            Optional<ItemFrameEntity> optionalFrame = EntityUtils.findNearest(
+                mc.player.getWorld(), mc.player, ItemFrameEntity.class, SEARCH_RANGE
+            );
 
-                assert c != null;
-                c.interactEntity(mc.player, itemFrame, Hand.MAIN_HAND);
-                if (itemFrame.getHeldItemStack().getCount() > 0) {
-                    // Rotate the frame
-                    if (rotateItem.get()) {
-                        c.interactEntity(mc.player, itemFrame, Hand.MAIN_HAND);
-                    }
-                    // Delay before attacking the entity
-                    try {
-                        TimeUnit.MILLISECONDS.sleep(600);
-                    } catch (InterruptedException e) {
-                        e.printStackTrace();
-                    }
+            if (optionalFrame.isEmpty()) return;
 
-                    breakDelaytimer++;
-                    if (breakDelaytimer > breakDelay.get()) {
-                        // If no item in hand and neither in item frame, DONT break the item frame
-                        if (itemFrame.getHeldItemStack().isEmpty() && mc.player.getMainHandStack().isEmpty()) {
-                            breakDelaytimer = 0;
-                            return;
-                        }
-                        c.attackEntity(mc.player, itemFrame);
-                        // Swap back to the previous item if needed
-                        breakDelaytimer = 0;
+            ItemFrameEntity itemFrame = optionalFrame.get();
+            assert interactionManager != null;
+
+            interactionManager.interactEntity(mc.player, itemFrame, Hand.MAIN_HAND);
+
+            if (itemFrame.getHeldItemStack().getCount() > 0) {
+                if (rotateItem.get()) {
+                    interactionManager.interactEntity(mc.player, itemFrame, Hand.MAIN_HAND);
+                }
+
+                ThreadUtils.safeSleep(INTERACT_DELAY_MS);
+
+                breakDelayTimer++;
+                if (breakDelayTimer > breakDelay.get()) {
+                    if (itemFrame.getHeldItemStack().isEmpty() && mc.player.getMainHandStack().isEmpty()) {
+                        breakDelayTimer = 0;
+                        return;
                     }
-//                    try {
-//                        TimeUnit.MILLISECONDS.sleep(100);
-//                    } catch (InterruptedException e) {
-//                        e.printStackTrace();
-//                    }
+                    interactionManager.attackEntity(mc.player, itemFrame);
+                    breakDelayTimer = 0;
                 }
             }
         });
@@ -159,26 +151,11 @@ public class ItemFrameDupe extends Module {
         placeThread.start();
     }
 
-    private static List<BlockPos> getSphere(BlockPos centerPos, int radius, int height) {
-        blocks.clear();
-
-        for (int i = centerPos.getX() - radius; i < centerPos.getX() + radius; i++) {
-            for (int j = centerPos.getY() - height; j < centerPos.getY() + height; j++) {
-                for (int k = centerPos.getZ() - radius; k < centerPos.getZ() + radius; k++) {
-                    BlockPos pos = new BlockPos(i, j, k);
-                    if (distanceBetween(centerPos, pos) <= radius && !blocks.contains(pos)) blocks.add(pos);
-                }
-            }
-        }
-
-        return blocks;
+    public static List<BlockPos> getSphere(BlockPos centerPos, int radius, int height) {
+        return SpatialUtils.getSphere(centerPos, radius, height);
     }
 
-    private static double distanceBetween(BlockPos pos1, BlockPos pos2) {
-        double d = pos1.getX() - pos2.getX();
-        double e = pos1.getY() - pos2.getY();
-        double f = pos1.getZ() - pos2.getZ();
-        return MathHelper.sqrt((float) (d * d + e * e + f * f));
+    public static double distanceBetween(BlockPos pos1, BlockPos pos2) {
+        return SpatialUtils.distanceBetween(pos1, pos2);
     }
-
 }
