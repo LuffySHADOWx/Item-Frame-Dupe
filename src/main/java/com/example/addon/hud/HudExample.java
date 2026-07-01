@@ -1,6 +1,7 @@
 package com.example.addon.hud;
 
 import com.example.addon.ItemFrameDupeAddon;
+import com.example.addon.util.ColorUtils;
 import meteordevelopment.meteorclient.systems.hud.HudElement;
 import meteordevelopment.meteorclient.systems.hud.HudElementInfo;
 import meteordevelopment.meteorclient.systems.hud.HudRenderer;
@@ -23,9 +24,10 @@ public class HudExample extends HudElement {
     // Change color to look like Rainbow
     @Override
     public void tick(HudRenderer renderer) {
-        r = (int) (Math.sin(System.currentTimeMillis() / 1000.0) * 127 + 128);
-        g = (int) (Math.sin(System.currentTimeMillis() / 1000.0 + 2) * 127 + 128);
-        b = (int) (Math.sin(System.currentTimeMillis() / 1000.0 + 4) * 127 + 128);
+        int[] rgb = ColorUtils.rainbowRGB(System.currentTimeMillis());
+        r = rgb[0];
+        g = rgb[1];
+        b = rgb[2];
     }
 
     @Override

@@ -1,6 +1,7 @@
 package com.example.addon.modules;
 
 import com.example.addon.ItemFrameDupeAddon;
+import com.example.addon.util.GeometryUtils;
 import meteordevelopment.meteorclient.events.world.TickEvent;
 import meteordevelopment.meteorclient.settings.BoolSetting;
 import meteordevelopment.meteorclient.settings.IntSetting;
@@ -8,7 +9,6 @@ import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.settings.SettingGroup;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.utils.Utils;
-import meteordevelopment.meteorclient.utils.player.InvUtils;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.client.network.ClientPlayerInteractionManager;
 import net.minecraft.entity.decoration.ItemFrameEntity;
@@ -16,7 +16,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
-import net.minecraft.util.math.MathHelper;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -81,7 +80,6 @@ public class ItemFrameDupe extends Module {
 
     private int timer;
     private final ArrayList<BlockPos> positions = new ArrayList<>();
-    private static final ArrayList<BlockPos> blocks = new ArrayList<>();
     private Thread placeThread = null;
     private int breakDelaytimer;
     private ItemStack previousMainHandItem;
@@ -160,25 +158,11 @@ public class ItemFrameDupe extends Module {
     }
 
     private static List<BlockPos> getSphere(BlockPos centerPos, int radius, int height) {
-        blocks.clear();
-
-        for (int i = centerPos.getX() - radius; i < centerPos.getX() + radius; i++) {
-            for (int j = centerPos.getY() - height; j < centerPos.getY() + height; j++) {
-                for (int k = centerPos.getZ() - radius; k < centerPos.getZ() + radius; k++) {
-                    BlockPos pos = new BlockPos(i, j, k);
-                    if (distanceBetween(centerPos, pos) <= radius && !blocks.contains(pos)) blocks.add(pos);
-                }
-            }
-        }
-
-        return blocks;
+        return GeometryUtils.getSphere(centerPos, radius, height);
     }
 
     private static double distanceBetween(BlockPos pos1, BlockPos pos2) {
-        double d = pos1.getX() - pos2.getX();
-        double e = pos1.getY() - pos2.getY();
-        double f = pos1.getZ() - pos2.getZ();
-        return MathHelper.sqrt((float) (d * d + e * e + f * f));
+        return GeometryUtils.distanceBetween(pos1, pos2);
     }
 
 }
