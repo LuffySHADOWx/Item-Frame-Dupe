@@ -8,11 +8,9 @@ import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.settings.SettingGroup;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.utils.Utils;
-import meteordevelopment.meteorclient.utils.player.InvUtils;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.client.network.ClientPlayerInteractionManager;
 import net.minecraft.entity.decoration.ItemFrameEntity;
-import net.minecraft.item.ItemStack;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
@@ -20,7 +18,6 @@ import net.minecraft.util.math.MathHelper;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 public class ItemFrameDupe extends Module {
     private final SettingGroup sgGeneral = settings.getDefaultGroup();
@@ -80,23 +77,18 @@ public class ItemFrameDupe extends Module {
     }
 
     private int timer;
-    private final ArrayList<BlockPos> positions = new ArrayList<>();
     private static final ArrayList<BlockPos> blocks = new ArrayList<>();
-    private Thread placeThread = null;
     private int breakDelaytimer;
-    private ItemStack previousMainHandItem;
 
     @Override
     public void onActivate() {
         timer = delay.get();
         breakDelaytimer = 0;
-        previousMainHandItem = mc.player.getMainHandStack().copy();
     }
 
     @Override
     public void onDeactivate() {
         super.onDeactivate();
-        placeThread = null;
         breakDelaytimer = 0;
     }
 
@@ -105,8 +97,7 @@ public class ItemFrameDupe extends Module {
         if (!Utils.canUpdate()) return;
 
         ClientPlayerInteractionManager c = mc.interactionManager;
-        assert mc.world != null;
-        assert mc.player != null;
+        if (mc.world == null || mc.player == null) return;
 
         if (timer > 0) {
             timer--;
@@ -115,48 +106,31 @@ public class ItemFrameDupe extends Module {
             timer = delay.get();
         }
 
-        placeThread = new Thread(() -> {
-            ItemFrameEntity itemFrame;
-            Box box;
-            box = new Box(mc.player.getEyePos().add(-3, -3, -3), mc.player.getEyePos().add(3, 3, 3));
-            if (!mc.player.getWorld().getEntitiesByClass(ItemFrameEntity.class, box, itemFrameEntity -> true).isEmpty()) {
-                itemFrame = mc.player.getWorld().getEntitiesByClass(ItemFrameEntity.class, box, itemFrameEntity -> true).get(0);
+        if (c == null) return;
 
-                assert c != null;
-                c.interactEntity(mc.player, itemFrame, Hand.MAIN_HAND);
-                if (itemFrame.getHeldItemStack().getCount() > 0) {
-                    // Rotate the frame
-                    if (rotateItem.get()) {
-                        c.interactEntity(mc.player, itemFrame, Hand.MAIN_HAND);
-                    }
-                    // Delay before attacking the entity
-                    try {
-                        TimeUnit.MILLISECONDS.sleep(600);
-                    } catch (InterruptedException e) {
-                        e.printStackTrace();
-                    }
+        ItemFrameEntity itemFrame;
+        Box box = new Box(mc.player.getEyePos().add(-3, -3, -3), mc.player.getEyePos().add(3, 3, 3));
+        List<ItemFrameEntity> frames = mc.player.getWorld().getEntitiesByClass(ItemFrameEntity.class, box, itemFrameEntity -> true);
+        if (!frames.isEmpty()) {
+            itemFrame = frames.get(0);
 
-                    breakDelaytimer++;
-                    if (breakDelaytimer > breakDelay.get()) {
-                        // If no item in hand and neither in item frame, DONT break the item frame
-                        if (itemFrame.getHeldItemStack().isEmpty() && mc.player.getMainHandStack().isEmpty()) {
-                            breakDelaytimer = 0;
-                            return;
-                        }
-                        c.attackEntity(mc.player, itemFrame);
-                        // Swap back to the previous item if needed
+            c.interactEntity(mc.player, itemFrame, Hand.MAIN_HAND);
+            if (itemFrame.getHeldItemStack().getCount() > 0) {
+                if (rotateItem.get()) {
+                    c.interactEntity(mc.player, itemFrame, Hand.MAIN_HAND);
+                }
+
+                breakDelaytimer++;
+                if (breakDelaytimer > breakDelay.get()) {
+                    if (itemFrame.getHeldItemStack().isEmpty() && mc.player.getMainHandStack().isEmpty()) {
                         breakDelaytimer = 0;
+                        return;
                     }
-//                    try {
-//                        TimeUnit.MILLISECONDS.sleep(100);
-//                    } catch (InterruptedException e) {
-//                        e.printStackTrace();
-//                    }
+                    c.attackEntity(mc.player, itemFrame);
+                    breakDelaytimer = 0;
                 }
             }
-        });
-        placeThread.setName("PB-Thread");
-        placeThread.start();
+        }
     }
 
     private static List<BlockPos> getSphere(BlockPos centerPos, int radius, int height) {
