@@ -21,14 +21,23 @@ public class ItemFrameDupeAddon extends MeteorAddon {
     public void onInitialize() {
         LOG.info("Initializing Item Frame Dupe addon");
 
-        // Modules
-        Modules.get().add(new com.example.addon.modules.ItemFrameDupe());
+        try {
+            Modules.get().add(new com.example.addon.modules.ItemFrameDupe());
+        } catch (Exception e) {
+            LOG.error("Failed to register ItemFrameDupe module", e);
+        }
 
-        // Commands
-        Commands.add(new CommandExample());
+        try {
+            Commands.add(new CommandExample());
+        } catch (Exception e) {
+            LOG.error("Failed to register commands", e);
+        }
 
-        // HUD
-        Hud.get().register(HudExample.INFO);
+        try {
+            Hud.get().register(HudExample.INFO);
+        } catch (Exception e) {
+            LOG.error("Failed to register HUD elements", e);
+        }
     }
 
     @Override

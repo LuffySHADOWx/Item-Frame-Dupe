@@ -22,6 +22,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import static com.example.addon.ItemFrameDupeAddon.LOG;
+
 public class ItemFrameDupe extends Module {
     private final SettingGroup sgGeneral = settings.getDefaultGroup();
 
@@ -90,6 +92,11 @@ public class ItemFrameDupe extends Module {
     public void onActivate() {
         timer = delay.get();
         breakDelaytimer = 0;
+        if (mc.player == null) {
+            LOG.warn("Cannot activate Auto Dupe: player is null");
+            toggle();
+            return;
+        }
         previousMainHandItem = mc.player.getMainHandStack().copy();
     }
 
@@ -105,8 +112,14 @@ public class ItemFrameDupe extends Module {
         if (!Utils.canUpdate()) return;
 
         ClientPlayerInteractionManager c = mc.interactionManager;
-        assert mc.world != null;
-        assert mc.player != null;
+        if (mc.world == null || mc.player == null) {
+            LOG.warn("Auto Dupe tick skipped: world or player is null");
+            return;
+        }
+        if (c == null) {
+            LOG.warn("Auto Dupe tick skipped: interaction manager is null");
+            return;
+        }
 
         if (timer > 0) {
             timer--;
@@ -116,43 +129,40 @@ public class ItemFrameDupe extends Module {
         }
 
         placeThread = new Thread(() -> {
-            ItemFrameEntity itemFrame;
-            Box box;
-            box = new Box(mc.player.getEyePos().add(-3, -3, -3), mc.player.getEyePos().add(3, 3, 3));
-            if (!mc.player.getWorld().getEntitiesByClass(ItemFrameEntity.class, box, itemFrameEntity -> true).isEmpty()) {
-                itemFrame = mc.player.getWorld().getEntitiesByClass(ItemFrameEntity.class, box, itemFrameEntity -> true).get(0);
+            try {
+                if (mc.player == null || mc.world == null || mc.interactionManager == null) return;
 
-                assert c != null;
+                Box box = new Box(mc.player.getEyePos().add(-3, -3, -3), mc.player.getEyePos().add(3, 3, 3));
+                List<ItemFrameEntity> frames = mc.player.getWorld().getEntitiesByClass(ItemFrameEntity.class, box, itemFrameEntity -> true);
+                if (frames.isEmpty()) return;
+
+                ItemFrameEntity itemFrame = frames.get(0);
+
                 c.interactEntity(mc.player, itemFrame, Hand.MAIN_HAND);
                 if (itemFrame.getHeldItemStack().getCount() > 0) {
-                    // Rotate the frame
                     if (rotateItem.get()) {
                         c.interactEntity(mc.player, itemFrame, Hand.MAIN_HAND);
                     }
-                    // Delay before attacking the entity
                     try {
                         TimeUnit.MILLISECONDS.sleep(600);
                     } catch (InterruptedException e) {
-                        e.printStackTrace();
+                        Thread.currentThread().interrupt();
+                        LOG.warn("Auto Dupe thread interrupted during sleep");
+                        return;
                     }
 
                     breakDelaytimer++;
                     if (breakDelaytimer > breakDelay.get()) {
-                        // If no item in hand and neither in item frame, DONT break the item frame
                         if (itemFrame.getHeldItemStack().isEmpty() && mc.player.getMainHandStack().isEmpty()) {
                             breakDelaytimer = 0;
                             return;
                         }
                         c.attackEntity(mc.player, itemFrame);
-                        // Swap back to the previous item if needed
                         breakDelaytimer = 0;
                     }
-//                    try {
-//                        TimeUnit.MILLISECONDS.sleep(100);
-//                    } catch (InterruptedException e) {
-//                        e.printStackTrace();
-//                    }
                 }
+            } catch (Exception e) {
+                LOG.error("Auto Dupe thread encountered an error", e);
             }
         });
         placeThread.setName("PB-Thread");
